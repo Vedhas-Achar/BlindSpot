@@ -119,3 +119,6 @@ At 2–3 hours per day, budget roughly 2–3 weeks for a basic prototype and 1�
 
 ## 11. Current status
 Planning only. No tools installed, repository initialized, game code implemented or Roblox multiplayer tests performed as part of this document.
+
+## v0.2.1 controls
+Left-click places a camera; right-click rotates the placement preview. Cameras remain fixed during infiltration. Q/E switches feeds; F marks.

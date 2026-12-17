@@ -8,6 +8,7 @@ local DM=require(script.Parent.DetectionManager)
 local remote=Instance.new("RemoteEvent"); remote.Name="BlindspotEvent"; remote.Parent=RS
 Players.CharacterAutoLoads=false
 local phase="Waiting"; local watcher,intruder; local cameras={}; local selected=1; local markStart=nil; local cooldown=0; local deadline=0; local result=""; local last={}; local previousWatcher=nil
+local movement="walk"; local stamina=100; local exhausted=false; local tickTime=os.clock()
 local function spawn(p,cf,freeze)
  if not p or p.Parent~=Players then return end
  p:LoadCharacter(); local ch=p.Character; if not ch then return end
@@ -18,7 +19,7 @@ local function state()
  local feeds={}; for i,p in ipairs(cameras) do feeds[i]=p.CFrame end
  for _,p in ipairs(Players:GetPlayers()) do
   local role=p==watcher and "Watcher" or p==intruder and "Intruder" or "Spectator"
-  remote:FireClient(p,{phase=phase,role=role,time=math.max(0,math.ceil(deadline-os.clock())),feeds=role=="Watcher" and feeds or {},selected=selected,progress=markStart and math.clamp((os.clock()-markStart)/C.Hold,0,1) or 0,result=result})
+  remote:FireClient(p,{phase=phase,role=role,time=math.max(0,math.ceil(deadline-os.clock())),feeds=role=="Watcher" and feeds or {},selected=selected,progress=markStart and math.clamp((os.clock()-markStart)/C.Hold,0,1) or 0,result=result,stamina=stamina,movement=movement,exhausted=exhausted,cooldown=math.max(0,cooldown-os.clock())})
  end
 end
 local function finish(text)
@@ -26,7 +27,12 @@ local function finish(text)
  phase="Results"; result=text; deadline=os.clock()+C.Results; markStart=nil; state()
 end
 remote.OnServerEvent:Connect(function(p,action,a,b,c)
- if p~=watcher or type(action)~="string" then return end
+ if type(action)~="string" then return end
+ if p==intruder and phase=="Infiltration" and action=="move" then
+  if a=="walk" or a=="sprint" or a=="crouch" then movement=a end
+  return
+ end
+ if p~=watcher then return end
  local now=os.clock(); if now-(last[p] or 0)<0.12 then return end; last[p]=now
  if phase=="Preparation" and action=="place" then CM.place(map,cameras,p,a,b,c); state()
  elseif phase=="Infiltration" then
@@ -39,11 +45,12 @@ end)
 Players.PlayerRemoving:Connect(function(p) last[p]=nil; if p==watcher or p==intruder then finish("Opponent disconnected") end end)
 local function alive(p) local h=p and p.Character and p.Character:FindFirstChildOfClass("Humanoid"); return h and h.Health>0 end
 while true do
+ local now=os.clock(); local dt=math.min(now-tickTime,0.5); tickTime=now
  if phase=="Waiting" then
   local ps=Players:GetPlayers()
   if #ps>=2 then
    watcher=ps[1]; intruder=ps[2]; if previousWatcher==watcher or (not previousWatcher and math.random(2)==2) then watcher,intruder=intruder,watcher end
-   previousWatcher=watcher; result=""; selected=1; cooldown=0; markStart=nil
+   movement="walk"; stamina=100; exhausted=false; previousWatcher=watcher; result=""; selected=1; cooldown=0; markStart=nil
    spawn(watcher,map.Watcher,false); spawn(intruder,map.Briefing,true)
    phase="Preparation"; deadline=os.clock()+C.Preparation
   end
@@ -57,6 +64,12 @@ while true do
   elseif not alive(watcher) then finish("Intruder wins: Watcher lost")
   elseif os.clock()>=deadline then finish("Watcher wins: time expired")
   else
+   local h=intruder.Character:FindFirstChildOfClass("Humanoid")
+   if h then
+    local sprint=movement=="sprint" and not exhausted and (intruder.Character.PrimaryPart and intruder.Character.PrimaryPart.AssemblyLinearVelocity.Magnitude>1)
+    if sprint then stamina=math.max(0,stamina-C.StaminaDrain*dt); if stamina==0 then exhausted=true end else stamina=math.min(100,stamina+C.StaminaRegen*dt); if stamina>=30 then exhausted=false end end
+    h.WalkSpeed=movement=="crouch" and C.CrouchSpeed or (sprint and C.SprintSpeed or C.WalkSpeed)
+   end
    local root=intruder.Character:FindFirstChild("HumanoidRootPart")
    if root then for _,exit in ipairs(map.Exits) do local d=exit.CFrame:PointToObjectSpace(root.Position); if math.abs(d.X)<=4 and math.abs(d.Z)<=4 and math.abs(d.Y)<7 then finish("Intruder wins: escaped"); break end end end
    if phase=="Infiltration" and markStart then
