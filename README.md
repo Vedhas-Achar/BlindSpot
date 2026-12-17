@@ -25,3 +25,6 @@ Source has not been executed in Roblox Studio. This is an MVP, not a production 
 
 ## v0.2.1
 Mouse placement controls; remote CCTV panning removed. Sprint and sneak retained.
+
+## v0.3 — Intruder gadgets
+Each round gives one use of each gadget: 1 jammer (22 studs, 8 seconds, no charge spent if no camera nearby), 2 smoke (9-stud radius, 7 seconds), 3 stationary avatar decoy (12 seconds). Buttons are also available. Jammed feeds display SIGNAL LOST; smoke blocks server detection geometrically; decoys cannot be marked as real intruders. Gadgets reset each round. Test each gadget, failed marks, expiry and role swaps in two-client Studio. No runtime test performed for this update.

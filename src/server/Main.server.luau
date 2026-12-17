@@ -5,6 +5,8 @@ local map=require(script.Parent.Map).build()
 local base=workspace:FindFirstChild("Baseplate"); if base and base:IsA("BasePart") then base.CanCollide=false; base.CanQuery=false; base.Transparency=1 end
 local CM=require(script.Parent.CameraManager)
 local DM=require(script.Parent.DetectionManager)
+local G=require(script.Parent.GadgetManager)
+local gadgets=G.reset(map)
 local remote=Instance.new("RemoteEvent"); remote.Name="BlindspotEvent"; remote.Parent=RS
 Players.CharacterAutoLoads=false
 local phase="Waiting"; local watcher,intruder; local cameras={}; local selected=1; local markStart=nil; local cooldown=0; local deadline=0; local result=""; local last={}; local previousWatcher=nil
@@ -16,10 +18,10 @@ local function spawn(p,cf,freeze)
  local h=ch:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed=16; h.JumpPower=0; h.JumpHeight=0 end
 end
 local function state()
- local feeds={}; for i,p in ipairs(cameras) do feeds[i]=p.CFrame end
+ local feeds={}; local jammed={}; for i,p in ipairs(cameras) do feeds[i]=p.CFrame; jammed[i]=G.jammed(p)==true end
  for _,p in ipairs(Players:GetPlayers()) do
   local role=p==watcher and "Watcher" or p==intruder and "Intruder" or "Spectator"
-  remote:FireClient(p,{phase=phase,role=role,time=math.max(0,math.ceil(deadline-os.clock())),feeds=role=="Watcher" and feeds or {},selected=selected,progress=markStart and math.clamp((os.clock()-markStart)/C.Hold,0,1) or 0,result=result,stamina=stamina,movement=movement,exhausted=exhausted,cooldown=math.max(0,cooldown-os.clock())})
+  remote:FireClient(p,{phase=phase,role=role,time=math.max(0,math.ceil(deadline-os.clock())),feeds=role=="Watcher" and feeds or {},selected=selected,jammed=role=="Watcher" and jammed or {},charges=role=="Intruder" and gadgets.charges or {},progress=markStart and math.clamp((os.clock()-markStart)/C.Hold,0,1) or 0,result=result,stamina=stamina,movement=movement,exhausted=exhausted,cooldown=math.max(0,cooldown-os.clock())})
  end
 end
 local function finish(text)
@@ -32,13 +34,14 @@ remote.OnServerEvent:Connect(function(p,action,a,b,c)
   if a=="walk" or a=="sprint" or a=="crouch" then movement=a end
   return
  end
+ if p==intruder and phase=="Infiltration" and action=="gadget" then G.use(gadgets,a,p,cameras); state(); return end
  if p~=watcher then return end
  local now=os.clock(); if now-(last[p] or 0)<0.12 then return end; last[p]=now
  if phase=="Preparation" and action=="place" then CM.place(map,cameras,p,a,b,c); state()
  elseif phase=="Infiltration" then
   if action=="select" and type(a)=="number" and a==math.floor(a) and cameras[a] then selected=a; markStart=nil; state()
   elseif action=="mark" and now>=cooldown and not markStart then
-   if DM.visible(cameras[selected],intruder) then markStart=now else cooldown=now+C.MarkCooldown end; state()
+   if DM.visible(cameras[selected],intruder,gadgets) then markStart=now else cooldown=now+C.MarkCooldown end; state()
   end
  end
 end)
@@ -50,7 +53,7 @@ while true do
   local ps=Players:GetPlayers()
   if #ps>=2 then
    watcher=ps[1]; intruder=ps[2]; if previousWatcher==watcher or (not previousWatcher and math.random(2)==2) then watcher,intruder=intruder,watcher end
-   movement="walk"; stamina=100; exhausted=false; previousWatcher=watcher; result=""; selected=1; cooldown=0; markStart=nil
+   gadgets=G.reset(map); movement="walk"; stamina=100; exhausted=false; previousWatcher=watcher; result=""; selected=1; cooldown=0; markStart=nil
    spawn(watcher,map.Watcher,false); spawn(intruder,map.Briefing,true)
    phase="Preparation"; deadline=os.clock()+C.Preparation
   end
@@ -73,12 +76,12 @@ while true do
    local root=intruder.Character:FindFirstChild("HumanoidRootPart")
    if root then for _,exit in ipairs(map.Exits) do local d=exit.CFrame:PointToObjectSpace(root.Position); if math.abs(d.X)<=4 and math.abs(d.Z)<=4 and math.abs(d.Y)<7 then finish("Intruder wins: escaped"); break end end end
    if phase=="Infiltration" and markStart then
-    if not DM.visible(cameras[selected],intruder) then markStart=nil; cooldown=os.clock()+C.MarkCooldown
+    if not DM.visible(cameras[selected],intruder,gadgets) then markStart=nil; cooldown=os.clock()+C.MarkCooldown
     elseif os.clock()-markStart>=C.Hold then finish("Watcher wins: detected") end
    end
   end
  elseif phase=="Results" and os.clock()>=deadline then
-  for _,p in ipairs(cameras) do p:Destroy() end; table.clear(cameras); watcher=nil; intruder=nil; phase="Waiting"; result=""
+  for _,p in ipairs(cameras) do p:Destroy() end; table.clear(cameras); gadgets=G.reset(map); watcher=nil; intruder=nil; phase="Waiting"; result=""
  end
  state(); task.wait(0.15)
 end

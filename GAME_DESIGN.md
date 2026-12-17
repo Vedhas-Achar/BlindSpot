@@ -122,3 +122,6 @@ Planning only. No tools installed, repository initialized, game code implemented
 
 ## v0.2.1 controls
 Left-click places a camera; right-click rotates the placement preview. Cameras remain fixed during infiltration. Q/E switches feeds; F marks.
+
+## v0.3 prototype gadget rules
+One charge each of jammer, smoke and stationary decoy; one-second shared cooldown. No loadout selection yet. Cameras remain fixed after placement.
