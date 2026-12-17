@@ -1,0 +1,1 @@
+{"name":"Blindspot","tree":{"$className":"DataModel","ReplicatedStorage":{"BlindspotShared":{"$path":"src/shared"}},"ServerScriptService":{"BlindspotServer":{"$path":"src/server"}},"StarterPlayer":{"StarterPlayerScripts":{"BlindspotClient":{"$path":"src/client"}}}}}
