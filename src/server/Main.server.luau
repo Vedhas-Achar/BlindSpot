@@ -11,6 +11,7 @@ local remote=Instance.new("RemoteEvent"); remote.Name="BlindspotEvent"; remote.P
 Players.CharacterAutoLoads=false
 local phase="Waiting"; local watcher,intruder; local cameras={}; local selected=1; local markStart=nil; local cooldown=0; local deadline=0; local result=""; local last={}; local previousWatcher=nil
 local movement="walk"; local stamina=100; local exhausted=false; local tickTime=os.clock()
+local environment=require(script.Parent.EnvironmentManager).new(map,function() return phase,intruder,movement,watcher end)
 local function spawn(p,cf,freeze)
  if not p or p.Parent~=Players then return end
  p:LoadCharacter(); local ch=p.Character; if not ch then return end
@@ -26,7 +27,7 @@ local function state()
 end
 local function finish(text)
  if phase~="Preparation" and phase~="Infiltration" then return end
- phase="Results"; result=text; deadline=os.clock()+C.Results; markStart=nil; state()
+ environment:reset(); phase="Results"; result=text; deadline=os.clock()+C.Results; markStart=nil; state()
 end
 remote.OnServerEvent:Connect(function(p,action,a,b,c)
  if type(action)~="string" then return end
@@ -34,10 +35,12 @@ remote.OnServerEvent:Connect(function(p,action,a,b,c)
   if a=="walk" or a=="sprint" or a=="crouch" then movement=a end
   return
  end
- if p==intruder and phase=="Infiltration" and action=="gadget" then G.use(gadgets,a,p,cameras); state(); return end
+ if p==intruder and phase=="Infiltration" and action=="gadget" and not environment.hidden then G.use(gadgets,a,p,cameras); state(); return end
  if p~=watcher then return end
  local now=os.clock(); if now-(last[p] or 0)<0.12 then return end; last[p]=now
- if phase=="Preparation" and action=="place" then CM.place(map,cameras,p,a,b,c); state()
+ if phase=="Preparation" and action=="ready" and #cameras>0 then
+  deadline=now; state()
+ elseif phase=="Preparation" and action=="place" and now<deadline then CM.place(map,cameras,p,a,b,c); state()
  elseif phase=="Infiltration" then
   if action=="select" and type(a)=="number" and a==math.floor(a) and cameras[a] then selected=a; markStart=nil; state()
   elseif action=="mark" and now>=cooldown and not markStart then
@@ -53,7 +56,7 @@ while true do
   local ps=Players:GetPlayers()
   if #ps>=2 then
    watcher=ps[1]; intruder=ps[2]; if previousWatcher==watcher or (not previousWatcher and math.random(2)==2) then watcher,intruder=intruder,watcher end
-   gadgets=G.reset(map); movement="walk"; stamina=100; exhausted=false; previousWatcher=watcher; result=""; selected=1; cooldown=0; markStart=nil
+   environment:reset(); gadgets=G.reset(map); movement="walk"; stamina=100; exhausted=false; previousWatcher=watcher; result=""; selected=1; cooldown=0; markStart=nil
    spawn(watcher,map.Watcher,false); spawn(intruder,map.Briefing,true)
    phase="Preparation"; deadline=os.clock()+C.Preparation
   end
@@ -83,5 +86,5 @@ while true do
  elseif phase=="Results" and os.clock()>=deadline then
   for _,p in ipairs(cameras) do p:Destroy() end; table.clear(cameras); gadgets=G.reset(map); watcher=nil; intruder=nil; phase="Waiting"; result=""
  end
- state(); task.wait(0.15)
+ environment:update(); state(); task.wait(0.15)
 end

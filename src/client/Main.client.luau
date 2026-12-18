@@ -3,6 +3,8 @@ local RS=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local CAS=game:GetService("ContextActionService")
 local UIS=game:GetService("UserInputService")
+local prompts=game:GetService("ProximityPromptService")
+prompts.Enabled=false
 local C=require(RS:WaitForChild("BlindspotShared"):WaitForChild("Config"))
 local remote=RS:WaitForChild("BlindspotEvent")
 local player=Players.LocalPlayer
@@ -21,6 +23,7 @@ local function aim()
  local cam=workspace.CurrentCamera; return cam.CFrame.Position,cam.CFrame.LookVector
 end
 local function place() if preparing() then local o,d=aim(); remote:FireServer("place",o,d,yaw) end end
+local function ready() if preparing() and #s.feeds>0 then remote:FireServer("ready") end end
 local function rotate() if preparing() then yaw=yaw+15; if yaw>60 then yaw=-60 end end end
 local function selectFeed(step) if surveilling() and #s.feeds>0 then remote:FireServer("select",(s.selected-1+step)%#s.feeds+1) end end
 local function mark() if surveilling() then remote:FireServer("mark") end end
@@ -33,6 +36,8 @@ local function button(text,x,fn)
  local b=Instance.new("TextButton"); b.Text=text; b.Size=UDim2.new(.18,0,0,48); b.Position=UDim2.new(x,0,1,-62); b.BackgroundColor3=Color3.fromRGB(30,62,85); b.TextColor3=Color3.new(1,1,1); b.Font=Enum.Font.GothamBold; b.TextSize=16; b.Parent=gui; b.Activated:Connect(fn); return b
 end
 local placeB=button("Place [LMB]",.3,place); local rotateB=button("Angle [RMB]",.52,rotate)
+local readyB=button("Start infiltration [R]",.35,ready)
+readyB.Position=UDim2.new(.35,0,1,-185); readyB.Size=UDim2.new(.3,0,0,48); readyB.Visible=false
 local prevB=button("Prev [Q]",.2,function() selectFeed(-1) end); local markB=button("Mark [F]",.41,mark); local nextB=button("Next [E]",.62,function() selectFeed(1) end)
 local sprintB=button("Sprint",.3,function() sprintHeld=not sprintHeld; crouched=false; sendMovement() end)
 local crouchB=button("Sneak [C]",.52,function() crouched=not crouched; sprintHeld=false; sendMovement() end)
@@ -50,6 +55,7 @@ UIS.InputBegan:Connect(function(input,processed)
  elseif input.KeyCode==Enum.KeyCode.Three then gadget("decoy")
  elseif input.KeyCode==Enum.KeyCode.E then selectFeed(1)
  elseif input.KeyCode==Enum.KeyCode.Q then selectFeed(-1)
+ elseif input.KeyCode==Enum.KeyCode.R then ready()
 
  elseif input.KeyCode==Enum.KeyCode.F then mark() end
 end)
@@ -66,6 +72,7 @@ remote.OnClientEvent:Connect(function(data)
  local wasPreparing=preparing()
  if data.phase~=s.phase or data.role~=s.role then sprintHeld=false; crouched=false; yaw=0 end
  s=data
+ prompts.Enabled=infiltrating() or preparing()
  if preparing() and not wasPreparing then
   CAS:BindActionAtPriority("BlindspotPlacement",placementInput,false,Enum.ContextActionPriority.High.Value,Enum.UserInputType.MouseButton1,Enum.UserInputType.MouseButton2)
  elseif wasPreparing and not preparing() then CAS:UnbindAction("BlindspotPlacement") end
@@ -82,15 +89,16 @@ Run:BindToRenderStep("BlindspotView",Enum.RenderPriority.Camera.Value+1,function
   local hit=workspace:Raycast(o,d*C.PlacementRange,params)
   if hit and hit.Instance:GetAttribute("Mount") and math.abs(hit.Normal.Y)<.2 and #s.feeds<C.MaxCameras then local p=hit.Position+hit.Normal*.8; preview.CFrame=CFrame.lookAt(p,p+hit.Normal)*CFrame.Angles(0,math.rad(yaw),0); preview.Transparency=.45 end
  end
+ readyB.Visible=prep and #s.feeds>0
  sprintB.Visible=infiltrating(); crouchB.Visible=infiltrating(); sprintB.Text=sprintHeld and "Stop sprint" or "Sprint [Shift]"; crouchB.Text=crouched and "Walk [C]" or "Sneak [C]"
  blackout.Visible=watch and s.jammed and s.jammed[s.selected]==true or false
  for i,kind in ipairs({"jammer","smoke","decoy"}) do local b=gadgetButtons[kind]; local n=s.charges and s.charges[kind] or 0; b.Visible=infiltrating(); b.Text=string.format("%s [%d] (%d)",kind,i,n); b.Active=n>0; b.AutoButtonColor=n>0 end
  cross.Visible=prep; placeB.Visible=prep and UIS.TouchEnabled; rotateB.Visible=prep and UIS.TouchEnabled; prevB.Visible=watch; markB.Visible=watch; nextB.Visible=watch
  header.Text=string.format("BLINDSPOT  |  %s  |  %s  |  %ds",s.role,s.phase,s.time)
  if s.phase=="Results" then info.Text=s.result
- elseif prep then info.Text=string.format("LMB place / RMB rotate • Cameras %d/%d • Angle %d°",#s.feeds,C.MaxCameras,yaw)
+ elseif prep then info.Text=string.format("LMB place / RMB rotate • E doors • R start • Cameras %d/%d • Angle %d°",#s.feeds,C.MaxCameras,yaw)
  elseif watch then info.Text=#s.feeds==0 and "No cameras placed. Wait for the round to end." or string.format("Feed %d/%d • Detection %d%%",s.selected,#s.feeds,math.floor(s.progress*100))
- elseif s.phase=="Infiltration" and s.role=="Intruder" then info.Text=string.format("Reach either green exit | Stamina %d%% | %s",math.floor(s.stamina or 100),s.exhausted and "Recovering" or (s.movement or "walk"))
+ elseif s.phase=="Infiltration" and s.role=="Intruder" then info.Text=string.format("E: door / locker / vent (sneak) | Stamina %d%% | %s",math.floor(s.stamina or 100),s.exhausted and "Recovering" or (s.movement or "walk"))
  elseif s.phase=="Preparation" and s.role=="Intruder" then info.Text="Wait for setup. Exits are at the far right corners of the warehouse."
  else info.Text="Waiting for two players..." end
 end)

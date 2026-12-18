@@ -118,7 +118,7 @@ Add sound, better UI, camera models, mobile controls, accessibility, tutorials, 
 At 2–3 hours per day, budget roughly 2–3 weeks for a basic prototype and 1–2 months or more for a polished initial release. These are planning estimates, not guarantees. Prioritize a playable vertical slice over graphics and monetization.
 
 ## 11. Current status
-Planning only. No tools installed, repository initialized, game code implemented or Roblox multiplayer tests performed as part of this document.
+Historical plan above. Current source is v0.4: environment interactions added to the user-tested v0.3 baseline. Rojo build verified; v0.4 Studio multiplayer verification pending. See README for current scope and tests.
 
 ## v0.2.1 controls
 Left-click places a camera; right-click rotates the placement preview. Cameras remain fixed during infiltration. Q/E switches feeds; F marks.
